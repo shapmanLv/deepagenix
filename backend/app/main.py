@@ -1,0 +1,47 @@
+import logging
+import uuid
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException
+
+from app.config import get_settings
+from app.auth import router as auth_router
+
+logger = logging.getLogger(__name__)
+
+
+def create_app() -> FastAPI:
+    get_settings()
+    app = FastAPI(title="Deep Agenix API", docs_url=None, redoc_url=None)
+    app.include_router(auth_router)
+
+    @app.middleware("http")
+    async def request_id(request: Request, call_next):
+        request.state.request_id = uuid.uuid4().hex
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request.state.request_id
+        return response
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, exc: HTTPException):
+        return JSONResponse(status_code=exc.status_code, content={"error": "请求失败", "request_id": request.state.request_id}, headers=exc.headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        return JSONResponse(status_code=422, content={"error": "请求格式无效", "request_id": request.state.request_id})
+
+    @app.exception_handler(Exception)
+    async def internal_error(request: Request, exc: Exception):
+        logger.error("Unhandled request error: %s", request.state.request_id)
+        return JSONResponse(status_code=500, content={"error": "服务暂时不可用", "request_id": request.state.request_id})
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()

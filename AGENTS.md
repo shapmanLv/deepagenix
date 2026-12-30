@@ -15,3 +15,10 @@
 ## OpenSpec
 
 对于适合规格驱动开发的非简单变更，遵循项目已有的 OpenSpec 工作流。产物使用中文，保留 OpenSpec 要求的结构标题和关键词。
+
+## 界面开发与验证
+
+- 界面开发时按任务需要使用项目内的 `frontend-design`、`react-best-practices` 和 `web-design-guidelines` 技能，分别辅助视觉设计、React 实践和界面可访问性审查。
+- 完成界面后，应尽可能运行项目并实际查看页面，检查桌面和窄屏布局、状态与交互，再根据发现的问题优化。
+- 当前开发机器的 Google Chrome 已验证可以使用无界面模式渲染页面并生成截图。可使用 `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`，指定 `--headless`、独立的临时 `--user-data-dir`、`--window-size` 和 `--screenshot`，然后查看截图；路径和能力应以当前环境为准。
+- 该测试只验证了页面渲染和截图，未验证浏览器插件、自动点击或表单输入。需要验证交互时，先检查当前可用的浏览器工具或自动化环境；遇到权限问题时说明具体提示，不假设已经获得授权。
