@@ -8,7 +8,9 @@ Deep Agenix 是一个开源项目，目前处于规划阶段。项目目标、�
 
 运行 `docker compose up --build -d`，Compose 会等待数据库健康并运行一次 Alembic 迁移，再启动后端和前端。数据库使用 `pgvector/pgvector:1.0.0-pg19` 和持久卷。工作空间支持手动配置 OpenAI 兼容连接和 Embedding 模型；其他能力可登记，但尚不可调用。详见 [开发交接](HANDOFF.md)。
 
-浏览器回归测试使用 `frontend/tests` 中的 `accessibility.mjs`、`navigation.mjs`、`states.mjs` 和 `auth.mjs`。先启动隔离的 Compose 测试环境并初始化测试管理员，再在 `frontend` 目录运行 `npm ci`，设置 `CHROME_PATH` 为本机 Chrome 可执行文件路径，逐一运行 `node tests/<文件名>`。默认访问 `http://localhost:8080`，使用测试账号 `test-admin` 和密码 `temporary-password-123`；可通过 `BASE_URL`、`TEST_USERNAME` 和 `TEST_PASSWORD` 覆盖。测试会执行登录和错误操作，只应针对隔离测试环境运行。
+仅在绑定本机回环地址、数据库为空的隔离测试环境中，从项目根目录用 PowerShell 运行 `Get-Content backend/tests/local_admin.py -Raw | docker compose exec -T backend python -` 初始化本地测试管理员。该脚本不进入部署镜像，不覆盖已有账号。正式部署仍使用 `python -m app.init_admin` 并设置强密码。
+
+浏览器回归测试使用 `frontend/tests` 中的 `accessibility.mjs`、`navigation.mjs`、`states.mjs` 和 `auth.mjs`。先启动隔离的 Compose 测试环境并初始化测试管理员，再在 `frontend` 目录运行 `npm ci`，设置 `CHROME_PATH` 为本机 Chrome 可执行文件路径，逐一运行 `node tests/<文件名>`。默认访问 `http://localhost:8080`，使用本机测试账号 `admin` 和密码 `123`；可通过 `BASE_URL`、`TEST_USERNAME` 和 `TEST_PASSWORD` 覆盖。测试会执行登录和错误操作，只应针对隔离测试环境运行。
 
 界面和主题回归脚本为 `visual-refresh.mjs` 和 `color-theme.mjs`，运行时必须通过 `TEST_USERNAME` 和 `TEST_PASSWORD` 指定测试账号；可用 `BASE_URL` 指定隔离环境地址。
 
@@ -74,3 +76,15 @@ async def example(model_id):
 ## 许可证
 
 本项目采用 [MIT 许可证](LICENSE)。
+
+## 知识库上传
+
+管理员可新建多个独立知识库。把多份文件或整个目录拖到当前区域、文件夹行或面包屑，也可用选择器。拖放支持空目录，目录选择器只能提供含文件的路径。文件和目录在同一级共享名称，区分大小写。重名时修改名称后整批复检，点击“取消上传”可放弃整批。
+
+文件树中的箭头独立展开或收起分支，点击目录名称选择上传位置，点击文件名称查看路径、大小和索引状态。文件、文件夹和知识库均可确认后永久删除，包含子目录、文件和相关索引任务。范围内有未过期的上传预留时拒绝删除。数据库提交后再清理文件，若提示清理失败，请根据后端日志中的 UUID 核对文件卷。
+
+每批最多 10,000 个文件及目录，每个文件最多 1 GiB。每页串行上传，后端每个进程同时写入最多 3 个文件。完成前请保持页面打开。成功预检会创建目录，意外关闭后未完成文件的名称预留在 24 小时后由下次预检回收。成功文件仅生成 waiting_index 任务，暂不解析和检索。
+
+Compose 默认端口 8080，可通过 DEEPAGENIX_PORT 修改并同步 DEEPAGENIX_APP_ORIGIN。原文件存于 knowledge_data 卷（容器 /app/knowledge-data），按 UUID 命名，不对外提供静态访问。非容器启动时请在后端工作目录创建可写的 knowledge-data 目录。暂停写入后同时备份和恢复数据库与文件卷。异常断电可能留下无引用文件，应核对 knowledge_entries.storage_id 后再处理。
+
+在隔离环境初始化上述测试账号后，运行 `Get-Content backend/tests/knowledge_integration.py -Raw | docker compose exec -T backend python -` 验证权限、并发预检、落盘和任务。设置 CHROME_PATH 和 BASE_URL 后运行 `node frontend/tests/knowledge-drag.mjs` 和 `node frontend/tests/knowledge-upload.mjs` 检查拖放、取消、改名与串行上传。测试会创建资料，请确保 Compose 项目和访问地址均指向隔离环境。

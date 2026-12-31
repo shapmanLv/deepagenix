@@ -91,3 +91,5 @@ appdata
 
 # sln解决方案
 deepagenix.sln
+
+/backend/knowledge-data/

@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, JSON, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, func, CheckConstraint, DateTime, ForeignKey, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -66,3 +66,33 @@ class ModelReference(Base):
     model_id: Mapped[str] = mapped_column(ForeignKey("catalog_models.id", ondelete="RESTRICT"), nullable=False, index=True)
     owner_type: Mapped[str] = mapped_column(String(64), nullable=False)
     owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+
+
+class KnowledgeBase(Base):
+    __tablename__ = "knowledge_bases"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(255), unique=True)
+
+
+class KnowledgeEntry(Base):
+    __tablename__ = "knowledge_entries"
+    __table_args__ = (
+        UniqueConstraint("base_id", "parent_id", "name", name="uq_knowledge_path",
+                         postgresql_nulls_not_distinct=True),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    base_id: Mapped[str] = mapped_column(ForeignKey("knowledge_bases.id"))
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("knowledge_entries.id"))
+    name: Mapped[str] = mapped_column(String(255))
+    original_name: Mapped[str] = mapped_column(String(255))
+    # Directories have no size. Pending files have an expiry instead of storage.
+    size: Mapped[int | None] = mapped_column(BigInteger)
+    storage_id: Mapped[str | None] = mapped_column(String(36), unique=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class KnowledgeIndexTask(Base):
+    __tablename__ = "knowledge_index_tasks"
+    file_id: Mapped[str] = mapped_column(ForeignKey("knowledge_entries.id"), primary_key=True)
+    status: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

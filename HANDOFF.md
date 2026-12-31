@@ -1,11 +1,42 @@
 # 开发交接
 
-`backend-foundation`、`workspace-experience`、`global-model-integration`、`async-data-boundary` 和 `stable-session-csrf` 的 OpenSpec 变更已完成并归档，主规格已同步。认证修复位于 `feature/auth-session-stability`，基于已完成的工作空间、模型接入和异步数据访问提交；合并前应审阅变更和测试结果。
+## 从哪里继续
 
-后端已提供 FastAPI、PostgreSQL/Alembic、管理员初始化、登录和会话。Compose 数据库镜像必须使用 `pgvector/pgvector:1.0.0-pg19`；Nginx 使用 `nginx:latest`。旧代码的大量删除是本次工作之前就存在的工作区状态，不要擅自恢复或提交这些删除。
+当前知识库实现位于 `feature/knowledge-upload`，基于 `0eaccee` 的新版工作空间和双主题。接手时以这条分支为代码基线。本地 `master` 仍停留在旧工程。
 
-React 工作空间、登录页、移动导航及共享组件已完成基础验证。新版前端 Dockerfile 已在 Windows 环境构建，并通过隔离 Compose 和 Chrome 验证。`frontend/tests` 中的新回归脚本覆盖组件焦点和减少动效、导航、状态及登录；运行条件见 README。较早的 `smoke.mjs` 仍使用 macOS Chrome 路径和临时测试账号，运行时需按环境调整。
+知识库第一阶段已完成。OpenSpec 变更 `knowledge-file-ingestion` 的 3 项任务均已完成，规格和验收场景在 [变更目录](openspec/changes/knowledge-file-ingestion/)，尚未归档。第二阶段做文档解析、切片和索引，第三阶段做检索，分别单独建立 OpenSpec 变更。
 
-认证的多标签页 CSRF 失效问题已修复，并通过真实数据库和浏览器多标签页测试；已有会话的旧 token 在该会话有效期内仍兼容。认证回归和迁移、登录、重启、备份恢复的隔离部署测试已自动化。生产上线前的代理限流、模型连接传输加密及部署秘密等事项见 [安全审查](docs/security-review.md)。
+## 第一阶段已交付
 
-测试 Compose 项目名为 `deepagenix-check`，可能仍有容器和保留的数据卷，包含一次性测试账号和数据；不要将其用于生产。运行步骤见 README。模型管理已支持 OpenAI 兼容连接及 Embedding；知识库和其他模型能力的调用尚未实现。
+- 可创建多个独立知识库。文件树支持展开多个分支、键盘导航、选择上传目标及查看文件详情。
+- 多文件和目录可拖到根目录或指定文件夹。目录拖放保留层级与空目录。文件和目录同级共用名称，区分大小写。整批预检通过后才上传内容。同名时可改名复检或取消整批。浏览器队列逐个上传。
+- 文件、文件夹和整库均支持确认后删除。递归删除清理子目录、索引任务和原文件，范围内有未过期上传占位时拒绝删除。
+
+| 入口 | 用途 |
+| --- | --- |
+| [knowledge.py](backend/app/knowledge.py) | FastAPI 路由 `/api/knowledge`，处理浏览、预检、上传和删除。沿用管理员会话、来源校验及 CSRF。 |
+| [knowledge_storage.py](backend/app/knowledge_storage.py) | 流式写入原文件，文件名为服务端生成的 UUID。Compose 挂载 `knowledge_data` 至 `/app/knowledge-data`。 |
+| [迁移 0005](backend/migrations/versions/0005_knowledge.py) | 新增 `knowledge_bases`、`knowledge_entries`、`knowledge_index_tasks`。 |
+| [Knowledge.jsx](frontend/src/knowledge/Knowledge.jsx) 和 [drag.js](frontend/src/knowledge/drag.js) | 文件树、目录拖放、重名弹窗及串行队列。 |
+
+上传成功时，后端在同一数据库事务内写入 `knowledge_entries.storage_id`、清除上传占位并创建 `knowledge_index_tasks`，状态为 `waiting_index`。索引任务的 `file_id` 指向条目 ID。读原文件时使用 `storage_id`，文件归属由条目的 `base_id` 判定。
+
+当前每批最多 10,000 个条目、单文件最大 1 GiB。关闭页面会中断队列。已通过预检的目录会保留，未完成的占位在 24 小时后由后续预检回收。删除先提交数据库，再清理原文件。文件清理失败会返回失败数量并记录日志。
+
+## 后续知识库工作
+
+1. **第二阶段**从已有 `waiting_index` 任务接入处理流程。先定下支持的文档格式、切片策略、任务领取与重试规则，以及知识库如何选择 Embedding 模型。沿用 [异步数据库会话](backend/app/db.py) 和现有 [异步 Embedding 调用](backend/app/embedding.py)。设计索引数据时同步处理文件或整库删除后的清理，以及删除与后台处理并发时的行为。
+2. **第三阶段**在知识库范围内做向量和关键词检索。两条复杂查询可以并行，分别用独立的 `AsyncSession`。混合排序、返回字段与引用格式在该阶段的 OpenSpec 中确定。
+
+## 本地运行与验证
+
+本机演示 Compose 项目为 `deepagenixlocaltest`，地址为 `http://localhost:8080`，登录使用 [AGENTS.md](AGENTS.md) 约定的测试账号。左侧「知识库」中有一个可展开的示例库。新环境启动、管理员初始化及 Chrome 配置见 [README](README.md)。本地 `.env` 和原文件卷应与代码分开管理。
+
+- `backend/tests/knowledge_storage_test.py` 覆盖 UUID 文件名、大小限制及取消后的文件清理。
+- `backend/tests/knowledge_integration.py` 使用真实 PostgreSQL 验证鉴权、并发预检、任务入库、跨库隔离以及递归删除。
+- `frontend/tests/knowledge-drag.mjs` 验证目录遍历，包括分批读取和空目录。
+- `frontend/tests/knowledge-upload.mjs` 使用 Chrome 验证真实目录拖放、重名改名和取消、串行上传、文件树、删除、双主题与窄屏。测试会写入数据，仅对隔离测试环境运行。
+
+## 既有模块
+
+FastAPI 管理员认证、多标签页 CSRF、异步数据层、模型管理和 OpenAI 兼容 Embedding 已实现。基础后端、工作空间、模型接入、异步数据层和会话修复的 OpenSpec 变更已归档。主题和视觉调整已实现，对应变更仍在 `openspec/changes/`。部署安全事项见 [安全审查](docs/security-review.md)。

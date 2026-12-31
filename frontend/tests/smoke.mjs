@@ -4,11 +4,11 @@ const browser = await chromium.launch({ executablePath: '/Applications/Google Ch
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 try {
   await page.goto('http://localhost:8080/');
-  await page.getByLabel('账号').fill('test-admin');
+  await page.getByLabel('账号').fill('admin');
   await page.getByLabel('密码').fill('incorrect');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.getByRole('alert').waitFor();
-  await page.getByLabel('密码').fill('temporary-password-123');
+  await page.getByLabel('密码').fill('123');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.getByRole('heading', { name: /开始探索/ }).waitFor();
   await page.screenshot({ path: '/private/tmp/deepagenix-workspace.png' });

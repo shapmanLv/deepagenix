@@ -21,8 +21,8 @@ try {
     return duration;
   });
   assert.equal(motionDuration, '1e-05s');
-  await username.fill(process.env.TEST_USERNAME || 'test-admin');
-  await password.fill(process.env.TEST_PASSWORD || 'temporary-password-123');
+  await username.fill(process.env.TEST_USERNAME || 'admin');
+  await password.fill(process.env.TEST_PASSWORD || '123');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.getByRole('heading', { name: /开始探索/ }).waitFor();
   await page.route('**/api/auth/logout', route => route.fulfill({ status: 500, body: '{}' }));

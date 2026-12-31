@@ -21,8 +21,8 @@ try {
   release();
   await page.getByRole('alert').getByText('无法连接服务，请检查服务状态。').waitFor();
   await page.getByRole('button', { name: '重试' }).click();
-  await page.getByLabel('账号').fill(process.env.TEST_USERNAME || 'test-admin');
-  await page.getByLabel('密码').fill(process.env.TEST_PASSWORD || 'temporary-password-123');
+  await page.getByLabel('账号').fill(process.env.TEST_USERNAME || 'admin');
+  await page.getByLabel('密码').fill(process.env.TEST_PASSWORD || '123');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await page.route('**/api/model-connections', route => route.fulfill({ json: [] }));
   await page.route('**/api/models', route => route.fulfill({ json: [] }));

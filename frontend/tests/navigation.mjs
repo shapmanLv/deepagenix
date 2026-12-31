@@ -5,8 +5,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 try {
   await page.goto(process.env.BASE_URL || 'http://localhost:8080/');
-  await page.getByLabel('账号').fill(process.env.TEST_USERNAME || 'test-admin');
-  await page.getByLabel('密码').fill(process.env.TEST_PASSWORD || 'temporary-password-123');
+  await page.getByLabel('账号').fill(process.env.TEST_USERNAME || 'admin');
+  await page.getByLabel('密码').fill(process.env.TEST_PASSWORD || '123');
   await page.getByRole('button', { name: '登录', exact: true }).click();
   const desktop = page.locator('.sidebar');
   await desktop.getByRole('button', { name: '模型' }).click();
