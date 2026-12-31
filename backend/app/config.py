@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     credential_key: str | None = None
     model_allowed_private_cidrs: str = ""
+    db_pool_size: int = Field(default=5, ge=1)
+    db_max_overflow: int = Field(default=10, ge=0)
+    async_db_pool_size: int = Field(default=5, ge=1)
+    async_db_max_overflow: int = Field(default=10, ge=0)
 
 
 @lru_cache

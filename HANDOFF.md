@@ -1,6 +1,6 @@
 # 开发交接
 
-按照 OpenSpec 的顺序，`backend-foundation`、`workspace-experience` 和 `global-model-integration` 的任务已标记完成。模型接入改动位于 `feature/global-model-integration`，基于 `feature/workspace-experience` 和 `feature/backend-foundation` 的提交；归档或合并前应审阅变更和测试结果。
+`backend-foundation`、`workspace-experience`、`global-model-integration` 和 `async-data-boundary` 的 OpenSpec 任务已标记完成。异步数据访问改动位于 `feature/async-data-boundary`，基于已完成的工作空间和模型接入提交；归档或合并前应审阅变更和测试结果。
 
 后端已提供 FastAPI、PostgreSQL/Alembic、管理员初始化、登录和会话。Compose 数据库镜像必须使用 `pgvector/pgvector:1.0.0-pg19`；Nginx 使用 `nginx:latest`。旧代码的大量删除是本次工作之前就存在的工作区状态，不要擅自恢复或提交这些删除。
 

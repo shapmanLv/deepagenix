@@ -1,4 +1,5 @@
 """Stable business boundary for invoking enabled Embedding models."""
+import asyncio
 import math
 
 from app.credentials import CredentialKeyError, decrypt_credential
@@ -47,3 +48,8 @@ def embed(model_id: str, inputs: list[str]) -> list[list[float]]:
             raise ProviderError("invalid_response")
         vectors[index] = vector
     return vectors
+
+
+async def async_embed(model_id: str, inputs: list[str]) -> list[list[float]]:
+    """Run the synchronous adapter off the event loop; cancellation does not stop its thread."""
+    return await asyncio.to_thread(embed, model_id, inputs)

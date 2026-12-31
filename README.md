@@ -35,6 +35,32 @@ except ProviderError as error:
 
 调用入口只接受已启用、支持 Embedding 且具有有效维度的模型；单次输入为 1 至 100 条非空文本，每条不超过 8192 个字符。连接测试和模型测试是独立操作。新增协议或能力时应在统一入口增加适配器与能力检查，不应让业务直接读取连接凭据或绕过目标地址策略。
 
+异步业务可使用 `AsyncSessionLocal` 创建会话，并通过 `async_embed` 调用 Embedding。并发任务必须分别创建会话，不能共享同一个 `AsyncSession`；事务和提交由调用方明确管理，退出会话时未提交的事务会回滚：
+
+```python
+import asyncio
+from sqlalchemy import text
+from app.db import AsyncSessionLocal
+from app.embedding import async_embed
+
+async def read_independently(query):
+    async with AsyncSessionLocal() as session:
+        return (await session.execute(query)).all()
+
+async def example(model_id):
+    # 示例仅演示会话隔离，实际检索 SQL 由未来的知识库功能提供。
+    first, second = await asyncio.gather(
+        read_independently(text("SELECT 1")),
+        read_independently(text("SELECT 2")),
+    )
+    vectors = await async_embed(model_id, ["需要向量化的文本"])
+    return first, second, vectors
+```
+
+同步和异步引擎使用独立连接池，分别通过 `DEEPAGENIX_DB_POOL_SIZE` / `DEEPAGENIX_DB_MAX_OVERFLOW` 和 `DEEPAGENIX_ASYNC_DB_POOL_SIZE` / `DEEPAGENIX_ASYNC_DB_MAX_OVERFLOW` 配置，默认各为 5 / 10。最大连接预算需按每个进程中两个池的 `pool_size + max_overflow` 相加，再考虑进程数量、迁移及其他数据库客户端。应用关闭时会释放异步连接池；独立脚本在结束前应执行 `await async_engine.dispose()`。
+
+`async_embed` 将现有同步实现放在线程中运行，继续使用同样的目标地址校验和错误处理；取消等待不会强制停止已开始的线程或外部请求。应结合实际负载控制调用并发，并通过查询计划和负载测试评估检索性能。
+
 备份前先确认数据一致性，例如暂停写入后运行 `docker compose exec -T db pg_dump -U deepagenix -d deepagenix > backup.sql` 并妥善保管备份。可先在隔离环境创建空数据库 `docker compose exec -T db createdb -U deepagenix restore_check`，再用 `docker compose exec -T db psql -v ON_ERROR_STOP=1 -U deepagenix -d restore_check < backup.sql` 验证恢复，检查数据后再制定正式恢复方案。不要直接向已有生产库导入。升级前备份，运行 `docker compose run --rm migrate` 应用迁移；需要回滚时先检查数据库版本兼容性，必要时从已验证备份恢复。
 
 ## 贡献
