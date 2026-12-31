@@ -11,7 +11,7 @@ try {
   await page.locator('.sidebar').getByRole('button', { name: '模型' }).click();
   await page.getByRole('button', { name: '添加连接' }).click();
   await page.getByLabel('连接名称').fill('UI mock connection');
-  await page.getByLabel('Base URL').fill('http://deepagenix-model-test-provider:8081/v1');
+  await page.getByLabel('Base URL').fill(`http://${process.env.MODEL_MOCK_HOST || 'deepagenix-model-test-provider'}:8081/v1`);
   await page.getByLabel('访问凭据（可选）').fill('wrong-key');
   await page.getByRole('button', { name: '保存连接' }).click();
   const connection = page.locator('article').filter({ has: page.getByRole('heading', { name: 'UI mock connection' }) });
