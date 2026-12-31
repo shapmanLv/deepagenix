@@ -8,6 +8,8 @@ from starlette.exceptions import HTTPException
 
 from app.config import get_settings
 from app.auth import router as auth_router
+from app.model_connections import router as connections_router
+from app.model_catalog import router as catalog_router
 
 logger = logging.getLogger(__name__)
 
@@ -16,6 +18,8 @@ def create_app() -> FastAPI:
     get_settings()
     app = FastAPI(title="Deep Agenix API", docs_url=None, redoc_url=None)
     app.include_router(auth_router)
+    app.include_router(connections_router)
+    app.include_router(catalog_router)
 
     @app.middleware("http")
     async def request_id(request: Request, call_next):

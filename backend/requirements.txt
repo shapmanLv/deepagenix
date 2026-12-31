@@ -5,3 +5,4 @@ psycopg[binary]>=3.2,<4
 alembic>=1.14,<2
 pwdlib[argon2]>=0.2,<1
 pydantic-settings>=2.6,<3
+cryptography>=44,<47

@@ -24,8 +24,10 @@ try {
   await page.getByLabel('账号').fill(process.env.TEST_USERNAME || 'test-admin');
   await page.getByLabel('密码').fill(process.env.TEST_PASSWORD || 'temporary-password-123');
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await page.route('**/api/model-connections', route => route.fulfill({ json: [] }));
+  await page.route('**/api/models', route => route.fulfill({ json: [] }));
   await page.locator('.sidebar').getByRole('button', { name: '模型' }).click();
-  await page.getByRole('heading', { name: '模型管理即将就绪' }).waitFor();
+  await page.getByRole('heading', { name: '还没有模型' }).waitFor();
   assert.equal(attempts, 2);
   console.log('加载、错误重试和空状态验证通过');
 } finally {

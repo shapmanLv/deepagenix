@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     database_url: str = Field(min_length=1)
     app_origin: str = Field(min_length=1)
     cookie_secure: bool = True
+    credential_key: str | None = None
+    model_allowed_private_cidrs: str = ""
 
 
 @lru_cache

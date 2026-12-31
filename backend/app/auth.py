@@ -41,6 +41,13 @@ def current_session(request: Request, db: Session = Depends(database)) -> AdminS
     return session
 
 
+def require_write(request: Request, session: AdminSession = Depends(current_session)) -> AdminSession:
+    check_origin(request)
+    if not hmac.compare_digest(digest(request.headers.get("x-csrf-token", "")), session.csrf_hash):
+        raise HTTPException(status_code=403)
+    return session
+
+
 class Login(BaseModel):
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=1024)

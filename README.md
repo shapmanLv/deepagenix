@@ -4,13 +4,36 @@ Deep Agenix 是一个开源项目，目前处于规划阶段。项目目标、�
 
 ## 本地运行（开发中）
 
-需要 Docker 和 Docker Compose。复制 `.env.example` 为 `.env`，替换数据库密码为自行生成的长随机字母数字密码；示例中的密码不可用于真实部署。当前连接 URL 要求密码仅包含字母数字。默认地址是 `http://localhost:8080`，本地 HTTP 设置 `DEEPAGENIX_COOKIE_SECURE=false`；生产 HTTPS 必须设置为 `true`，并将 `DEEPAGENIX_APP_ORIGIN` 设置为实际源。
+需要 Docker 和 Docker Compose。首次使用时复制 `.env.example` 为 `.env`，替换数据库密码为自行生成的长随机字母数字密码；示例中的密码不可用于真实部署。当前连接 URL 要求密码仅包含字母数字。默认地址是 `http://localhost:8080`，本地 HTTP 设置 `DEEPAGENIX_COOKIE_SECURE=false`；生产 HTTPS 必须设置为 `true`，并将 `DEEPAGENIX_APP_ORIGIN` 设置为实际源。`.env` 仅供本机使用，已加入 Git 忽略规则；`.env.example` 只记录配置项，不包含实际密钥。
 
-运行 `docker compose up --build -d`，Compose 会等待数据库健康并运行一次 Alembic 迁移，再启动后端和前端。数据库使用 `pgvector/pgvector:1.0.0-pg19` 和持久卷。工作空间和多阶段前端镜像已通过基础验证，模型业务功能仍在开发中，详见 [开发交接](HANDOFF.md)。
+运行 `docker compose up --build -d`，Compose 会等待数据库健康并运行一次 Alembic 迁移，再启动后端和前端。数据库使用 `pgvector/pgvector:1.0.0-pg19` 和持久卷。工作空间支持手动配置 OpenAI 兼容连接和 Embedding 模型；其他能力可登记，但尚不可调用。详见 [开发交接](HANDOFF.md)。
 
 浏览器回归测试使用 `frontend/tests` 中的 `accessibility.mjs`、`navigation.mjs`、`states.mjs` 和 `auth.mjs`。先启动隔离的 Compose 测试环境并初始化测试管理员，再在 `frontend` 目录运行 `npm ci`，设置 `CHROME_PATH` 为本机 Chrome 可执行文件路径，逐一运行 `node tests/<文件名>`。默认访问 `http://localhost:8080`，使用测试账号 `test-admin` 和密码 `temporary-password-123`；可通过 `BASE_URL`、`TEST_USERNAME` 和 `TEST_PASSWORD` 覆盖。测试会执行登录和错误操作，只应针对隔离测试环境运行。
 
 首次启动后运行 `docker compose exec -it backend python -m app.init_admin`，根据提示输入管理员账号及至少 12 位密码。该命令不会覆盖已有管理员。生产环境应在 HTTPS 反向代理后部署，禁止公开 PostgreSQL，并设置安全的密钥和网络策略。
+
+模型连接凭据使用 `DEEPAGENIX_CREDENTIAL_KEY` 指定的 Fernet 密钥加密；本地测试时在 `.env` 中设置，生产环境由部署环境或秘密管理系统提供，不应提交到仓库。可使用 `python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"` 生成新密钥，填入 `.env` 的 `DEEPAGENIX_CREDENTIAL_KEY=` 后面。重启 Compose 服务以应用配置。必须将密钥与数据库备份分别安全保存：丢失密钥将无法解密已有凭据。尚未配置密钥时，保存带凭据的连接会失败。
+
+轮换密钥前先停止后端和所有其他写入连接凭据的进程，并备份数据库和旧密钥。保留当前 `DEEPAGENIX_CREDENTIAL_KEY`，通过安全的运行环境设置新的 `DEEPAGENIX_NEW_CREDENTIAL_KEY`，运行 `docker compose run --rm --no-deps -e DEEPAGENIX_NEW_CREDENTIAL_KEY backend python -m app.rotate_credentials`。轮换在单个数据库事务中进行；成功后将部署环境中的 `DEEPAGENIX_CREDENTIAL_KEY` 更新为新密钥，再重新启动后端。失败时保留旧密钥并排查错误；恢复旧数据库备份时也必须使用与该备份对应的密钥。
+
+模型服务请求默认只允许公共地址，并拒绝重定向、回环、链路本地和保留地址。确需访问内网模型服务时，可将 `DEEPAGENIX_MODEL_ALLOWED_PRIVATE_CIDRS` 设为以逗号分隔的明确 CIDR 白名单；应仅配置受信任的最小网段，并配合部署网络出口策略。DNS 返回多个地址时，所有地址都必须符合策略，实际连接使用已验证的地址。
+
+业务代码通过模型的稳定 ID 调用 Embedding：
+
+```python
+from app.embedding import embed
+from app.provider_http import ProviderError
+
+try:
+    vectors = embed(model_id="已登记的模型 ID", inputs=["需要向量化的文本"])
+    # vectors 按输入顺序返回，每项为与模型维度一致的数值列表。
+except ProviderError as error:
+    # error.code 是不包含服务凭据的错误类型，例如 model_unavailable、
+    # timeout、authentication_failed、invalid_response 或 dimension_mismatch。
+    handle_error(error.code)
+```
+
+调用入口只接受已启用、支持 Embedding 且具有有效维度的模型；单次输入为 1 至 100 条非空文本，每条不超过 8192 个字符。连接测试和模型测试是独立操作。新增协议或能力时应在统一入口增加适配器与能力检查，不应让业务直接读取连接凭据或绕过目标地址策略。
 
 备份前先确认数据一致性，例如暂停写入后运行 `docker compose exec -T db pg_dump -U deepagenix -d deepagenix > backup.sql` 并妥善保管备份。可先在隔离环境创建空数据库 `docker compose exec -T db createdb -U deepagenix restore_check`，再用 `docker compose exec -T db psql -v ON_ERROR_STOP=1 -U deepagenix -d restore_check < backup.sql` 验证恢复，检查数据后再制定正式恢复方案。不要直接向已有生产库导入。升级前备份，运行 `docker compose run --rm migrate` 应用迁移；需要回滚时先检查数据库版本兼容性，必要时从已验证备份恢复。
 
