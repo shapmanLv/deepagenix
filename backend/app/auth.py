@@ -23,6 +23,10 @@ def digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def session_csrf(token: str) -> str:
+    return hmac.new(token.encode(), b"deepagenix:session-csrf:v1", hashlib.sha256).hexdigest()
+
+
 def database():
     with SessionLocal() as db:
         yield db
@@ -43,7 +47,11 @@ def current_session(request: Request, db: Session = Depends(database)) -> AdminS
 
 def require_write(request: Request, session: AdminSession = Depends(current_session)) -> AdminSession:
     check_origin(request)
-    if not hmac.compare_digest(digest(request.headers.get("x-csrf-token", "")), session.csrf_hash):
+    supplied = digest(request.headers.get("x-csrf-token", ""))
+    token = request.cookies.get("deepagenix_session", "")
+    current_valid = hmac.compare_digest(supplied, digest(session_csrf(token)))
+    legacy_valid = hmac.compare_digest(supplied, session.csrf_hash)
+    if not (current_valid or legacy_valid):
         raise HTTPException(status_code=403)
     return session
 
@@ -69,7 +77,8 @@ def login(body: Login, request: Request, response: Response, db: Session = Depen
     valid = password_hash.verify(body.password, admin.password_hash if admin else dummy_hash)
     if not admin or not valid:
         raise HTTPException(status_code=401)
-    token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    token = secrets.token_urlsafe(32)
+    csrf = session_csrf(token)
     db.add(AdminSession(token_hash=digest(token), csrf_hash=digest(csrf), admin_id=admin.id, expires_at=datetime.now(timezone.utc) + timedelta(hours=12)))
     db.commit()
     response.set_cookie("deepagenix_session", token, max_age=43200, httponly=True, secure=get_settings().cookie_secure, samesite="strict", path="/")
@@ -77,18 +86,12 @@ def login(body: Login, request: Request, response: Response, db: Session = Depen
 
 
 @router.get("/me")
-def me(session: AdminSession = Depends(current_session), db: Session = Depends(database)):
-    csrf = secrets.token_urlsafe(32)
-    session.csrf_hash = digest(csrf)
-    db.commit()
-    return {"username": db.get(Admin, session.admin_id).username, "csrf_token": csrf}
+def me(request: Request, session: AdminSession = Depends(current_session), db: Session = Depends(database)):
+    return {"username": db.get(Admin, session.admin_id).username, "csrf_token": session_csrf(request.cookies["deepagenix_session"])}
 
 
 @router.post("/logout")
-def logout(request: Request, response: Response, session: AdminSession = Depends(current_session), db: Session = Depends(database)):
-    check_origin(request)
-    if not hmac.compare_digest(digest(request.headers.get("x-csrf-token", "")), session.csrf_hash):
-        raise HTTPException(status_code=403)
+def logout(response: Response, session: AdminSession = Depends(require_write), db: Session = Depends(database)):
     db.delete(session)
     db.commit()
     response.delete_cookie("deepagenix_session", path="/", secure=get_settings().cookie_secure, httponly=True, samesite="strict")

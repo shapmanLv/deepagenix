@@ -10,6 +10,8 @@ Deep Agenix 是一个开源项目，目前处于规划阶段。项目目标、�
 
 浏览器回归测试使用 `frontend/tests` 中的 `accessibility.mjs`、`navigation.mjs`、`states.mjs` 和 `auth.mjs`。先启动隔离的 Compose 测试环境并初始化测试管理员，再在 `frontend` 目录运行 `npm ci`，设置 `CHROME_PATH` 为本机 Chrome 可执行文件路径，逐一运行 `node tests/<文件名>`。默认访问 `http://localhost:8080`，使用测试账号 `test-admin` 和密码 `temporary-password-123`；可通过 `BASE_URL`、`TEST_USERNAME` 和 `TEST_PASSWORD` 覆盖。测试会执行登录和错误操作，只应针对隔离测试环境运行。
 
+在仓库根目录运行 `python backend/tests/deployment_smoke.py`，可自动创建独立 Compose 项目，验证迁移、健康检查、登录、数据库重启和备份恢复，并在结束时清理该项目。认证的多会话回归见 `backend/tests/session_csrf_integration.py`，需在隔离的测试 Compose 环境中运行。生产部署前的已知事项见 [认证与部署安全审查](docs/security-review.md)。
+
 首次启动后运行 `docker compose exec -it backend python -m app.init_admin`，根据提示输入管理员账号及至少 12 位密码。该命令不会覆盖已有管理员。生产环境应在 HTTPS 反向代理后部署，禁止公开 PostgreSQL，并设置安全的密钥和网络策略。
 
 模型连接凭据使用 `DEEPAGENIX_CREDENTIAL_KEY` 指定的 Fernet 密钥加密；本地测试时在 `.env` 中设置，生产环境由部署环境或秘密管理系统提供，不应提交到仓库。可使用 `python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"` 生成新密钥，填入 `.env` 的 `DEEPAGENIX_CREDENTIAL_KEY=` 后面。重启 Compose 服务以应用配置。必须将密钥与数据库备份分别安全保存：丢失密钥将无法解密已有凭据。尚未配置密钥时，保存带凭据的连接会失败。
