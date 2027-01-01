@@ -1,83 +1,56 @@
-version: '3.4'
-
 services:
-  consul:
-    image: hashicorp/consul
-    networks:
-      - deepagenix
-    ports:
-      - "${CONSUL_PORT}:8500"
-    command: "agent -server -bootstrap -ui -client=0.0.0.0"
-    volumes:
-      - ./appdata/consul:/consul/data
-
-  postgres:
-    image: postgres
-    networks:
-      - deepagenix
+  db:
+    image: pgvector/pgvector:1.0.0-pg19
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "${POSTGRES_PORT}:5432"
+      POSTGRES_USER: deepagenix
+      POSTGRES_DB: deepagenix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请设置 POSTGRES_PASSWORD}
     volumes:
-      - ./appdata/postgres:/var/lib/postgresql/data
-
-  nginx:
-    image: deepagenix-nginx-upsync
-    networks:
-      - deepagenix
-    ports:
-      - "${NGINX_PORT}:80"
-    volumes:
-      - ./appdata/nginx/conf.d:/usr/local/nginx/conf.d
-      - ./appdata/nginx/nginx.conf:/usr/local/nginx/conf/nginx.conf
-      - ./appdata/nginx/upstreams:/usr/local/nginx/conf/servers
-      - ./web/dist:/var/www/frontend
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deepagenix -d deepagenix"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment: &backend_env
+      DEEPAGENIX_DATABASE_URL: postgresql+psycopg://deepagenix:${POSTGRES_PASSWORD:?请设置 POSTGRES_PASSWORD}@db:5432/deepagenix
+      DEEPAGENIX_APP_ORIGIN: ${DEEPAGENIX_APP_ORIGIN:?请设置 DEEPAGENIX_APP_ORIGIN}
+      DEEPAGENIX_COOKIE_SECURE: ${DEEPAGENIX_COOKIE_SECURE:-true}
+      DEEPAGENIX_CREDENTIAL_KEY: ${DEEPAGENIX_CREDENTIAL_KEY:-}
+      DEEPAGENIX_MODEL_ALLOWED_PRIVATE_CIDRS: ${DEEPAGENIX_MODEL_ALLOWED_PRIVATE_CIDRS:-}
+      DEEPAGENIX_DB_POOL_SIZE: ${DEEPAGENIX_DB_POOL_SIZE:-5}
+      DEEPAGENIX_DB_MAX_OVERFLOW: ${DEEPAGENIX_DB_MAX_OVERFLOW:-10}
+      DEEPAGENIX_ASYNC_DB_POOL_SIZE: ${DEEPAGENIX_ASYNC_DB_POOL_SIZE:-5}
+      DEEPAGENIX_ASYNC_DB_MAX_OVERFLOW: ${DEEPAGENIX_ASYNC_DB_MAX_OVERFLOW:-10}
     depends_on:
-      - main
-
-  elasticsearh:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.0.1
-    environment:
-      - discovery.type=single-node
-      - "ES_JAVA_OPTS=-Xms4096m -Xmx4096m"
-    ulimits:
-      memlock:
-        soft: -1
-        hard: -1
+      db:
+        condition: service_healthy
+  backend:
+    build: ./backend
+    environment: *backend_env
     volumes:
-      - ./appdata/elasticsearch/data:/usr/share/elasticsearch/data
-      - ./appdata/elasticsearch/plugins:/usr/share/elasticsearch/plugins
-      - ./appdata/elasticsearch/config/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml
+      - knowledge_data:/app/knowledge-data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  indexer:
+    build: ./backend
+    command: ["python", "-m", "app.knowledge_worker"]
+    environment: *backend_env
+    volumes:
+      - knowledge_data:/app/knowledge-data:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  frontend:
+    build: ./frontend
     ports:
-      - "${ELASTICSEARCH_PORT}:9200"
-      #- "9301:9300"
-
-  main:
-    image: deepagenix-main
-    networks:
-      - deepagenix
-    environment:
-      - ASPNETCORE_ENVIRONMENT=Production
-      - CONSUL_HOST=consul
-      - CONSUL_PORT=8500
-    volumes:
-      - ./appdata/knowledge:/app/knowledge
+      - "127.0.0.1:${DEEPAGENIX_PORT:-8080}:80"
     depends_on:
-      - consul
-      - postgres
-
-  component-python:
-    image: deepagenix-component-python
-    networks:
-      - deepagenix
-    environment:
-      - CONSUL_HOST=consul
-      - CONSUL_PORT=8500
-    depends_on:
-      - main
-
-networks:
-  deepagenix:
-    driver: bridge
+      - backend
+volumes:
+  knowledge_data:
+  postgres_data:

@@ -34,6 +34,7 @@ packages/
 # 虚拟环境
 venv/
 .env/
+/.env
 ENV/
 env.bak/
 
@@ -90,3 +91,5 @@ appdata
 
 # sln解决方案
 deepagenix.sln
+
+/backend/knowledge-data/
