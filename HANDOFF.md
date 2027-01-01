@@ -6,7 +6,7 @@
 
 ## 知识库索引和检索
 
-当前开发分支为 `feature/knowledge-hybrid-retrieval`，从上传功能分支继续。三个变更分别为 [关键词索引](openspec/changes/knowledge-keyword-index/)、[向量索引](openspec/changes/knowledge-vector-index/)和[检索测试](openspec/changes/knowledge-retrieval-testing/)。
+合并候选分支为 `feature/knowledge-workspace`，包含工作空间、模型管理、知识库上传、索引、检索和片段编辑。三个变更分别为 [关键词索引](openspec/changes/knowledge-keyword-index/)、[向量索引](openspec/changes/knowledge-vector-index/)和[检索测试](openspec/changes/knowledge-retrieval-testing/)。
 
 Compose 的 `indexer` 处理旧任务和新上传文档。PostgreSQL 持久化全文词项和 pgvector 向量。文件与目录删除会级联清理相关切片与向量。页面入口为「知识库 → 检索测试」，绑定模型和重建向量位于「索引设置」。
 
