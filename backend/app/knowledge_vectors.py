@@ -22,7 +22,9 @@ EMBEDDING_WINDOW = 350
 EMBEDDING_BATCH = 16
 STORE_VECTOR = text("""
     INSERT INTO knowledge_vectors (chunk_id, revision, embedding)
-    VALUES (:chunk_id, :revision, CAST(:embedding AS vector))
+    SELECT id, :revision, CAST(:embedding AS vector) FROM knowledge_chunks
+    WHERE id = :chunk_id AND edit_version = :edit_version
+    ON CONFLICT (chunk_id) DO NOTHING
 """)
 
 
@@ -171,7 +173,7 @@ async def claim_vectors():
 async def build_vectors(file_id, token, name, model_id, signature, revision):
     async with AsyncSessionLocal() as db:
         chunks = (await db.execute(text("""
-            SELECT id, heading, content FROM knowledge_chunks WHERE file_id = :file_id ORDER BY ordinal
+            SELECT id, heading, content, edit_version FROM knowledge_chunks WHERE file_id = :file_id ORDER BY ordinal
         """), {"file_id": file_id})).all()
     rows = []
     for start in range(0, len(chunks), EMBEDDING_BATCH):
@@ -184,7 +186,8 @@ async def build_vectors(file_id, token, name, model_id, signature, revision):
         batch = chunks[start:start + EMBEDDING_BATCH]
         passages = [("\n".join(filter(None, (name, chunk.heading))), chunk.content) for chunk in batch]
         vectors = await embed_passages(model_id, passages, signature)
-        rows.extend({"chunk_id": chunk.id, "embedding": vector_literal(vector), "revision": revision}
+        rows.extend({"chunk_id": chunk.id, "embedding": vector_literal(vector), "revision": revision,
+                     "edit_version": chunk.edit_version}
                     for chunk, vector in zip(batch, vectors, strict=True))
     return rows
 

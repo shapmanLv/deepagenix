@@ -14,6 +14,7 @@ from app.model_catalog import router as catalog_router
 from app.knowledge import router as knowledge_router
 from app.knowledge_vectors import router as knowledge_vectors_router
 from app.knowledge_retrieval import router as knowledge_retrieval_router
+from app.knowledge_chunks import router as knowledge_chunks_router
 from app.db import async_engine
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
     app.include_router(knowledge_router)
     app.include_router(knowledge_vectors_router)
     app.include_router(knowledge_retrieval_router)
+    app.include_router(knowledge_chunks_router)
     app.include_router(connections_router)
     app.include_router(catalog_router)
 

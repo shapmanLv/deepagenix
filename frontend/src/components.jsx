@@ -51,7 +51,7 @@ export function EmptyState({ icon, title, children }) {
   return <div className="empty-state"><span className="empty-orbit" aria-hidden="true"><Icon name={icon === 'link' ? 'link' : 'models'} /></span><div><h3>{title}</h3><p>{children}</p></div></div>;
 }
 
-export function FormDialog({ kicker = "模型工作空间", title, description, onClose, error, children }) {
+export function FormDialog({ kicker = "模型工作空间", title, description, onClose, closeDisabled = false, error, children }) {
   const ref = useRef(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -67,7 +67,7 @@ export function FormDialog({ kicker = "模型工作空间", title, description, 
   useEffect(() => {
     if (error) ref.current?.querySelector('[role="alert"]')?.focus();
   }, [error]);
-  return <dialog ref={ref} className="form-dialog" aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={event => { event.preventDefault(); onClose(); }}><div className="form-dialog-header"><div><span className="form-dialog-kicker">{kicker}</span><h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p></div><Button variant="quiet" className="icon-button" aria-label="关闭" onClick={onClose}><Icon name="close" /></Button></div>{children}</dialog>;
+  return <dialog ref={ref} className="form-dialog" aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={event => { event.preventDefault(); onClose(); }}><div className="form-dialog-header"><div><span className="form-dialog-kicker">{kicker}</span><h2 id={titleId}>{title}</h2><p id={descriptionId}>{description}</p></div><Button variant="quiet" className="icon-button" aria-label="关闭" onClick={onClose} disabled={closeDisabled}><Icon name="close" /></Button></div>{children}</dialog>;
 }
 
 export function Dialog({ open, title, onClose, children }) {

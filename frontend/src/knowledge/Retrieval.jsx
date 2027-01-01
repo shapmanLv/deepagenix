@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Notice } from '../components';
+import ChunkDialog from './Chunks';
 
 const modelStates = {
   unconfigured: '尚未绑定 Embedding 模型，关键词检索可以使用。',
@@ -76,6 +77,7 @@ export default function Retrieval({ base, api }) {
   const [refreshing, setRefreshing] = useState(false);
   const [statusError, setStatusError] = useState('');
   const [searchError, setSearchError] = useState('');
+  const [editingHit, setEditingHit] = useState(null);
   const searchVersion = useRef(0);
   const path = base.id + '/index';
 
@@ -116,6 +118,12 @@ export default function Retrieval({ base, api }) {
       if (version === searchVersion.current) setSearchError(err.message);
     }
     finally { setSearching(false); }
+  }
+
+  function onChunkSaved(updated) {
+    searchVersion.current++;
+    setResult(previous => previous && ({ ...previous, edited: true, results: previous.results.map(hit =>
+      hit.id === updated.id ? { ...hit, content: updated.content, edited: true } : hit) }));
   }
 
   return <section className="kb-retrieval" aria-label="检索测试">
@@ -159,6 +167,7 @@ export default function Retrieval({ base, api }) {
     {searchError && <Notice kind="error">{searchError}</Notice>}
     <div role="status" className="kb-result-status">
       {searching && '正在检索…'}
+      {result?.edited && <p>有片段已更新。再次检索可查看新排名。</p>}
       {result?.warning && <p>{vectorWarnings[result.warning] || '本次查询未能获取向量结果。'}
         {result.mode === 'hybrid' && '本次显示关键词结果。'}</p>}
       {result && (result.results.length ? <p>返回 {result.results.length} 个片段</p>
@@ -168,16 +177,19 @@ export default function Retrieval({ base, api }) {
       {result.results.map(hit => <li className="kb-result" key={hit.id}>
         <h3>{hit.path.join(' / ')}</h3>
         <p>{hit.heading && <>{hit.heading} · </>}第 {hit.first_line}–{hit.last_line} 行</p>
-        <div className="kb-result-scores">
+        {!hit.edited && <div className="kb-result-scores">
           {hit.keyword && <span>关键词 #{hit.keyword.rank} · {formatScore(hit.keyword.score)}</span>}
           {hit.vector && <span>向量 #{hit.vector.rank} · {formatScore(hit.vector.score)}</span>}
           {result.mode === 'hybrid' && <span>融合分 {formatScore(hit.score)}</span>}
-        </div>
+        </div>}
         <details>
           <summary>查看片段</summary>
           <p className="kb-result-content">{hit.content}</p>
+          <Button type="button" variant="secondary" onClick={() => setEditingHit(hit)}>编辑片段</Button>
         </details>
       </li>)}
     </ol>}
+    {editingHit && <ChunkDialog baseId={base.id} file={{ name: editingHit.path.join(' / ') }} initialId={editingHit.id}
+      startEditing api={api} onClose={() => setEditingHit(null)} onSaved={onChunkSaved} />}
   </section>;
 }

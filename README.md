@@ -89,6 +89,8 @@ Compose 默认端口 8080，可通过 DEEPAGENIX_PORT 修改并同步 DEEPAGENIX
 
 知识库自动索引 UTF-8 Markdown（`.md`、`.markdown`）和纯文本（`.txt`），每份可索引文档最多 512 KiB。打开知识库的「检索测试」可查看索引状态、执行关键词、向量或混合检索，并展开命中片段。关键词使用 PostgreSQL 全文 GIN 索引，向量使用 pgvector 计算库内精确余弦相似度。非容器运行时，在与后端相同的工作目录和环境中启动 `python -m app.knowledge_worker`。
 
+在文件详情打开「查看片段」，或展开检索结果后点「编辑片段」。保存会更新该片段的正文、关键词和已绑定模型的向量。上传原件和原文行号继续作为来源。
+
 要启用向量检索，在「模型」配置并测试启用的 Embedding 模型，然后在「知识库 → 检索测试 → 索引设置」保存模型。文档片段和向量查询会发送到所选模型服务。更改模型配置后可重建向量，原有关键词索引仍可使用。
 
-在隔离环境初始化上述测试账号后，运行 `Get-Content backend/tests/knowledge_integration.py -Raw | docker compose exec -T backend python -` 验证权限、并发预检、落盘和任务。设置 CHROME_PATH 和 BASE_URL 后运行 `node frontend/tests/knowledge-drag.mjs` 和 `node frontend/tests/knowledge-upload.mjs` 检查拖放、取消、改名与串行上传。运行 `node frontend/tests/knowledge-retrieval.mjs` 检查关键词、混合模式降级及窄屏。测试会创建资料，请确保 Compose 项目和访问地址均指向隔离环境。
+在隔离环境初始化上述测试账号后，运行 `Get-Content backend/tests/knowledge_integration.py -Raw | docker compose exec -T backend python -` 验证权限、并发预检、落盘和任务。设置 CHROME_PATH 和 BASE_URL 后运行 `node frontend/tests/knowledge-drag.mjs` 和 `node frontend/tests/knowledge-upload.mjs` 检查拖放、取消、改名与串行上传。运行 `node frontend/tests/knowledge-retrieval.mjs` 检查关键词、混合模式降级及窄屏。运行 `node frontend/tests/knowledge-chunk-editing.mjs` 验证片段保存和版本冲突，可用 `KB_TEST_MODEL_ID` 指定该测试库使用的 Embedding 模型。测试会创建资料，请确保 Compose 项目和访问地址均指向隔离环境。

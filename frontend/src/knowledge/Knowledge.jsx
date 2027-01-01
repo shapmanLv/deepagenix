@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Retrieval from './Retrieval';
+import ChunkDialog from './Chunks';
 import { Button, Field, FormDialog, Icon, Notice } from '../components';
 import { captureDrop, collectDroppedItems, collectSelectedFiles, manifest } from './drag';
 import './knowledge.css';
@@ -77,11 +78,17 @@ export default function Knowledge({ session, onExpired }) {
     const result = await response.json().catch(() => null);
     if (response.status === 409 && result?.conflicts) return result;
     if (result?.detail === 'pending_upload') throw new Error('还有文件等待上传，请在上传完成或预留过期后重试。');
+    const chunkError = {
+      chunk_changed: '片段已被其他窗口修改。载入最新版本后再保存。',
+      chunk_model_changed: '知识库的模型配置已变更或不可用。检查索引设置后重试。',
+      chunk_embedding_failed: '模型未能生成新向量。草稿仍在，可以重试保存。',
+    }[result?.reason];
+    if (chunkError) throw Object.assign(new Error(chunkError), { code: result.reason });
     if (!response.ok) throw new Error({
       404: '该项目已不存在，请刷新页面。',
       409: '名称已存在，请换一个名称。',
       413: '上传内容过大，请分批选择。',
-      422: path.endsWith('/search') ? '请检查查询内容和返回条数。' : path.endsWith('/index')
+      422: path.includes('/chunks/') ? '请输入有效的片段正文，最多 4,000 个字符。' : path.endsWith('/search') ? '请检查查询内容和返回条数。' : path.endsWith('/index')
         ? '所选 Embedding 模型不可用。' : '请检查名称和文件大小。名称不能为空或包含路径分隔符。',
     }[response.status] || '请求失败，请检查网络或重新登录。');
     return result;
@@ -378,9 +385,11 @@ export default function Knowledge({ session, onExpired }) {
         {fileErrors[dialog.file.error] && <p>{fileErrors[dialog.file.error]}</p>}
         <div className="form-actions">
           <Button variant="secondary" onClick={close}>返回</Button>
+          <Button onClick={() => show({ chunkFile: dialog.file })}>查看片段</Button>
           <Button variant="danger" className="kb-confirm" onClick={() => show({ remove: dialog.file, parent: dialog.parent })}>删除文件</Button>
         </div>
       </div>
-    </FormDialog> : dialog && <NameDialog dialog={dialog} error={error} busy={busy} submit={submit} close={close} />}
+    </FormDialog> : dialog?.chunkFile ? <ChunkDialog baseId={base.id} file={dialog.chunkFile} api={api} onClose={close} />
+      : dialog && <NameDialog dialog={dialog} error={error} busy={busy} submit={submit} close={close} />}
   </section>;
 }

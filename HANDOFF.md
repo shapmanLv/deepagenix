@@ -1,5 +1,9 @@
 # 开发交接
 
+## 片段查看与编辑
+
+文件详情的「查看片段」可分页浏览，检索结果展开后可直接编辑命中片段。保存只更新该片段的正文、关键词和向量，上传原文与来源行号继续保留。8080 已通过 Chrome 和真实模型验收。
+
 ## 知识库索引和检索
 
 当前开发分支为 `feature/knowledge-hybrid-retrieval`，从上传功能分支继续。三个变更分别为 [关键词索引](openspec/changes/knowledge-keyword-index/)、[向量索引](openspec/changes/knowledge-vector-index/)和[检索测试](openspec/changes/knowledge-retrieval-testing/)。

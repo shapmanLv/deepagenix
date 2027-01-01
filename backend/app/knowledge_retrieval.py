@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/knowledge")
 
 KEYWORD_SEARCH = text("""
     WITH query AS (SELECT to_tsquery('simple', :terms) AS keywords)
-    SELECT chunk.id, ts_rank_cd(chunk.keywords, query.keywords, 32) AS score
+    SELECT chunk.id, ts_rank_cd(chunk.keywords, query.keywords, 32) AS score, chunk.edit_version
     FROM knowledge_chunks chunk
     JOIN knowledge_entries entry ON entry.id = chunk.file_id
     CROSS JOIN query
@@ -31,7 +31,7 @@ KEYWORD_SEARCH = text("""
 """)
 
 VECTOR_SEARCH = text("""
-    SELECT chunk.id, 1 - (vec.embedding <=> CAST(:embedding AS vector)) AS score
+    SELECT chunk.id, 1 - (vec.embedding <=> CAST(:embedding AS vector)) AS score, chunk.edit_version
     FROM knowledge_vectors vec
     JOIN knowledge_chunks chunk ON chunk.id = vec.chunk_id
     JOIN knowledge_entries entry ON entry.id = chunk.file_id
@@ -53,7 +53,7 @@ SOURCES = text("""
         JOIN knowledge_entries parent ON parent.id = paths.parent_id AND parent.base_id = :base_id
     )
     SELECT chunk.id, paths.file_id, paths.path, chunk.ordinal, chunk.heading,
-           chunk.first_line, chunk.last_line, chunk.content
+           chunk.first_line, chunk.last_line, chunk.content, chunk.edit_version
     FROM paths JOIN knowledge_chunks chunk ON chunk.id = paths.id
     WHERE paths.parent_id IS NULL
 """)
@@ -142,11 +142,17 @@ async def search(base_id: UUID, data: SearchInput):
     else:
         vector_rows, warning = await vectors(base, signature, data.query, candidates)
 
-    ranked = fuse(keyword_rows, vector_rows, data.mode)
     results = []
-    if ranked:
+    ids = list({row.id for row in [*keyword_rows, *vector_rows]})
+    if ids:
         async with AsyncSessionLocal() as db:
-            sources = (await db.execute(SOURCES, {"base_id": base.id, "ids": [key for key, _ in ranked]})).mappings()
+            sources = (await db.execute(SOURCES, {"base_id": base.id, "ids": ids})).mappings()
             by_id = {item["id"]: item for item in sources}
-        results = [{**by_id[key], **scores} for key, scores in ranked if key in by_id][:data.limit]
+
+        def current_matches(rows):
+            return [(key, score) for key, score, version in rows
+                    if key in by_id and by_id[key]["edit_version"] == version]
+
+        ranked = fuse(current_matches(keyword_rows), current_matches(vector_rows), data.mode)[:data.limit]
+        results = [{**by_id[key], **scores} for key, scores in ranked]
     return {"mode": data.mode, "warning": warning, "results": results}
