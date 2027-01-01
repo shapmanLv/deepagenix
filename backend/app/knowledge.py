@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.auth import current_session, database, require_write
 from app.db import AsyncSessionLocal
 from app.knowledge_storage import store_stream, UploadTooLarge
-from app.models import KnowledgeBase, KnowledgeEntry as Entry, KnowledgeIndexTask as Task, new_id
+from app.models import KnowledgeBase, KnowledgeEntry as Entry, KnowledgeIndexTask as Task, ModelReference, new_id
 
 router = APIRouter(prefix="/api/knowledge")
 read = [Depends(current_session)]
@@ -82,7 +82,7 @@ async def listing(base_id: UUID, parent_id: UUID | None = None):
     async with AsyncSessionLocal() as db:
         await check_target(db, key, target)
         rows = await db.execute(
-            select(Entry.id, Entry.name, Entry.size, Task.status)
+            select(Entry.id, Entry.name, Entry.size, Task.status, Task.error, Task.vector_status, Task.vector_error)
             .outerjoin(Task, Task.file_id == Entry.id)
             .where(Entry.base_id == key, Entry.parent_id == target, Entry.expires_at.is_(None))
             .order_by(Entry.size.is_not(None), Entry.name)
@@ -132,12 +132,12 @@ async def release(file_id: UUID):
     return {"ok": True}
 
 
-def authorize_upload(_=Depends(require_write), auth_db: Session = Depends(database)):
-    # Release the sync connection on a worker before streaming a large file.
+def authorize_detached_write(_=Depends(require_write), auth_db: Session = Depends(database)):
+    # Release the sync connection before streaming a file or calling an external provider.
     auth_db.close()
 
 
-@router.put("/uploads/{file_id}", dependencies=[Depends(authorize_upload)])
+@router.put("/uploads/{file_id}", dependencies=[Depends(authorize_detached_write)])
 async def upload(file_id: UUID, request: Request):
     async with slots:
         async with AsyncSessionLocal() as db:
@@ -206,6 +206,8 @@ async def remove_scope(key: str, entry_id: str | None):
             await db.execute(delete(Task).where(Task.file_id == any_(ids)))
             await db.execute(delete(Entry).where(Entry.id == any_(ids)))
         if not entry_id:
+            await db.execute(delete(ModelReference).where(
+                ModelReference.owner_type == "knowledge_base", ModelReference.owner_id == key))
             await db.execute(delete(KnowledgeBase).where(KnowledgeBase.id == key))
 
     failed = await asyncio.to_thread(remove_files, [r.storage_id for r in rows if r.storage_id])

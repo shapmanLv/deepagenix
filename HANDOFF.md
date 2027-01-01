@@ -1,8 +1,16 @@
 # 开发交接
 
-## 从哪里继续
+## 知识库索引和检索
 
-当前知识库实现位于 `feature/knowledge-upload`，基于 `0eaccee` 的新版工作空间和双主题。接手时以这条分支为代码基线。本地 `master` 仍停留在旧工程。
+当前开发分支为 `feature/knowledge-hybrid-retrieval`，从上传功能分支继续。三个变更分别为 [关键词索引](openspec/changes/knowledge-keyword-index/)、[向量索引](openspec/changes/knowledge-vector-index/)和[检索测试](openspec/changes/knowledge-retrieval-testing/)。
+
+Compose 的 `indexer` 处理旧任务和新上传文档。PostgreSQL 持久化全文词项和 pgvector 向量。文件与目录删除会级联清理相关切片与向量。页面入口为「知识库 → 检索测试」，绑定模型和重建向量位于「索引设置」。
+
+本机验收使用原有 `deepagenixlocaltest` 实例，地址为 http://localhost:8080。HowToCook 已导入 395 份 Markdown，并已用该实例的「bge中文」模型（1024 维）建完向量。Chrome 验收中，「红色酸甜的果子和打散的蛋怎么炒成家常菜」的向量检索结果首位为《西红柿炒鸡蛋》。以下保留第一阶段的实现背景。
+
+## 第一阶段代码基线
+
+上传功能由 `feature/knowledge-upload` 实现，基于 `0eaccee` 的新版工作空间和双主题。本地 `master` 仍停留在旧工程。
 
 知识库第一阶段已完成。OpenSpec 变更 `knowledge-file-ingestion` 的 3 项任务均已完成，规格和验收场景在 [变更目录](openspec/changes/knowledge-file-ingestion/)，尚未归档。第二阶段做文档解析、切片和索引，第三阶段做检索，分别单独建立 OpenSpec 变更。
 
@@ -23,14 +31,14 @@
 
 当前每批最多 10,000 个条目、单文件最大 1 GiB。关闭页面会中断队列。已通过预检的目录会保留，未完成的占位在 24 小时后由后续预检回收。删除先提交数据库，再清理原文件。文件清理失败会返回失败数量并记录日志。
 
-## 后续知识库工作
+## 第一阶段交接时的后续计划
 
 1. **第二阶段**从已有 `waiting_index` 任务接入处理流程。先定下支持的文档格式、切片策略、任务领取与重试规则，以及知识库如何选择 Embedding 模型。沿用 [异步数据库会话](backend/app/db.py) 和现有 [异步 Embedding 调用](backend/app/embedding.py)。设计索引数据时同步处理文件或整库删除后的清理，以及删除与后台处理并发时的行为。
 2. **第三阶段**在知识库范围内做向量和关键词检索。两条复杂查询可以并行，分别用独立的 `AsyncSession`。混合排序、返回字段与引用格式在该阶段的 OpenSpec 中确定。
 
 ## 本地运行与验证
 
-本机演示 Compose 项目为 `deepagenixlocaltest`，地址为 `http://localhost:8080`，登录使用 [AGENTS.md](AGENTS.md) 约定的测试账号。左侧「知识库」中有一个可展开的示例库。新环境启动、管理员初始化及 Chrome 配置见 [README](README.md)。本地 `.env` 和原文件卷应与代码分开管理。
+第一阶段的本机演示 Compose 项目为 `deepagenixlocaltest`，地址为 `http://localhost:8080`，登录使用 [AGENTS.md](AGENTS.md) 约定的测试账号。左侧「知识库」中有一个可展开的示例库。新环境启动、管理员初始化及 Chrome 配置见 [README](README.md)。本地 `.env` 和原文件卷应与代码分开管理。
 
 - `backend/tests/knowledge_storage_test.py` 覆盖 UUID 文件名、大小限制及取消后的文件清理。
 - `backend/tests/knowledge_integration.py` 使用真实 PostgreSQL 验证鉴权、并发预检、任务入库、跨库隔离以及递归删除。

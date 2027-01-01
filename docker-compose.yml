@@ -36,6 +36,15 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+  indexer:
+    build: ./backend
+    command: ["python", "-m", "app.knowledge_worker"]
+    environment: *backend_env
+    volumes:
+      - knowledge_data:/app/knowledge-data:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
   frontend:
     build: ./frontend
     ports:

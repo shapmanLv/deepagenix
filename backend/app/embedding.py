@@ -1,5 +1,7 @@
 """Stable business boundary for invoking enabled Embedding models."""
 import asyncio
+import hashlib
+import json
 import math
 
 from app.credentials import CredentialKeyError, decrypt_credential
@@ -17,7 +19,13 @@ def valid_number(value) -> bool:
         return False
 
 
-def embed(model_id: str, inputs: list[str]) -> list[list[float]]:
+def embedding_signature(model_id, model, connection):
+    identity = [model_id, model.connection_id, connection.protocol, connection.base_url,
+                model.model_name, model.embedding_dimension]
+    return hashlib.sha256(json.dumps(identity, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def embed(model_id: str, inputs: list[str], *, expected_signature: str | None = None) -> list[list[float]]:
     if not inputs or len(inputs) > 100 or any(not isinstance(text, str) or not text.strip() or len(text) > 8192 for text in inputs):
         raise ProviderError("invalid_input")
     with SessionLocal() as db:
@@ -27,6 +35,8 @@ def embed(model_id: str, inputs: list[str]) -> list[list[float]]:
         connection = db.get(ModelConnection, model.connection_id)
         if not connection or connection.protocol != "openai":
             raise ProviderError("model_unavailable")
+        if expected_signature and embedding_signature(model_id, model, connection) != expected_signature:
+            raise ProviderError("model_changed")
         try:
             credential = decrypt_credential(connection.credential_encrypted) if connection.credential_encrypted else None
         except CredentialKeyError as exc:
@@ -50,6 +60,8 @@ def embed(model_id: str, inputs: list[str]) -> list[list[float]]:
     return vectors
 
 
-async def async_embed(model_id: str, inputs: list[str]) -> list[list[float]]:
+async def async_embed(model_id: str, inputs: list[str], *, expected_signature: str | None = None) -> list[list[float]]:
     """Run the synchronous adapter off the event loop; cancellation does not stop its thread."""
-    return await asyncio.to_thread(embed, model_id, inputs)
+    if expected_signature is None:
+        return await asyncio.to_thread(embed, model_id, inputs)
+    return await asyncio.to_thread(embed, model_id, inputs, expected_signature=expected_signature)

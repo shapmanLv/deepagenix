@@ -12,6 +12,8 @@ from app.auth import router as auth_router
 from app.model_connections import router as connections_router
 from app.model_catalog import router as catalog_router
 from app.knowledge import router as knowledge_router
+from app.knowledge_vectors import router as knowledge_vectors_router
+from app.knowledge_retrieval import router as knowledge_retrieval_router
 from app.db import async_engine
 
 logger = logging.getLogger(__name__)
@@ -30,6 +32,8 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Deep Agenix API", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.include_router(auth_router)
     app.include_router(knowledge_router)
+    app.include_router(knowledge_vectors_router)
+    app.include_router(knowledge_retrieval_router)
     app.include_router(connections_router)
     app.include_router(catalog_router)
 

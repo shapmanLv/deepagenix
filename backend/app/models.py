@@ -72,6 +72,9 @@ class KnowledgeBase(Base):
     __tablename__ = "knowledge_bases"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(255), unique=True)
+    embedding_model_id: Mapped[str | None] = mapped_column(ForeignKey("catalog_models.id"))
+    embedding_signature: Mapped[str | None] = mapped_column(String(64))
+    vector_revision: Mapped[str | None] = mapped_column(String(36))
 
 
 class KnowledgeEntry(Base):
@@ -95,4 +98,11 @@ class KnowledgeIndexTask(Base):
     __tablename__ = "knowledge_index_tasks"
     file_id: Mapped[str] = mapped_column(ForeignKey("knowledge_entries.id"), primary_key=True)
     status: Mapped[str] = mapped_column(String(32))
+    lease_token: Mapped[str | None] = mapped_column(String(36))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error: Mapped[str | None] = mapped_column(String(64))
+    vector_status: Mapped[str] = mapped_column(String(32), server_default="waiting_vector")
+    vector_error: Mapped[str | None] = mapped_column(String(64))
+    vector_attempts: Mapped[int] = mapped_column(server_default="0")
+    vector_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

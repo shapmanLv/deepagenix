@@ -1,7 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Retrieval from './Retrieval';
 import { Button, Field, FormDialog, Icon, Notice } from '../components';
 import { captureDrop, collectDroppedItems, collectSelectedFiles, manifest } from './drag';
 import './knowledge.css';
+
+const fileStates = { waiting_index: '等待索引', indexing: '索引中', keyword_ready: '关键词已索引',
+  unsupported: '格式不支持', index_failed: '索引失败' };
+const fileErrors = { document_too_large: '可索引的文本上限为 512 KiB。', invalid_utf8: '请将文档保存为 UTF-8 后重新上传。',
+  empty_document: '文档没有可索引的文本。', file_unavailable: '无法读取原文件。', unsupported_format: '当前支持 Markdown 和 TXT。' };
 
 function formatSize(size) {
   if (size < 1024) return size + ' B';
@@ -50,15 +56,16 @@ export default function Knowledge({ session, onExpired }) {
   const [dialog, setDialog] = useState(null);
   const [progress, setProgress] = useState('');
   const [hover, setHover] = useState(null);
+  const [view, setView] = useState('files');
   const active = useRef(true);
   const files = useRef(null);
   const folder = useRef(null);
   const base = trail[0];
   const current = trail.length > 1 ? trail.at(-1).id : null;
 
-  async function api(path, method = 'GET', data) {
+  const api = useCallback(async (path, method = 'GET', data) => {
     const raw = data instanceof File;
-    const response = await fetch('/api/knowledge/' + path, {
+    const response = await fetch(path.startsWith('/api/') ? path : '/api/knowledge/' + path, {
       method,
       headers: { 'X-CSRF-Token': session.csrf_token, 'Content-Type': raw ? 'application/octet-stream' : 'application/json' },
       body: raw ? data : JSON.stringify(data),
@@ -74,10 +81,11 @@ export default function Knowledge({ session, onExpired }) {
       404: '该项目已不存在，请刷新页面。',
       409: '名称已存在，请换一个名称。',
       413: '上传内容过大，请分批选择。',
-      422: '请检查名称和文件大小。名称不能为空或包含路径分隔符。',
+      422: path.endsWith('/search') ? '请检查查询内容和返回条数。' : path.endsWith('/index')
+        ? '所选 Embedding 模型不可用。' : '请检查名称和文件大小。名称不能为空或包含路径分隔符。',
     }[response.status] || '请求失败，请检查网络或重新登录。');
     return result;
-  }
+  }, [session.csrf_token, onExpired]);
 
   async function run(action) {
     setBusy(true);
@@ -299,7 +307,7 @@ export default function Knowledge({ session, onExpired }) {
               <Icon name={directory ? 'folder' : 'file'} /><span>{row.name}</span>
             </button>
             {directory ? current === row.id && <em>当前位置</em>
-              : <><small>{formatSize(row.size)}</small><em>等待索引</em></>}
+              : <><small>{formatSize(row.size)}</small><em>{fileStates[row.status] || '等待索引'}</em></>}
             <button className="kb-delete" disabled={busy} title="删除" aria-label={'删除 ' + row.name}
               onClick={() => show({ remove: row, parent: path })}><Icon name="trash" /></button>
           </div>
@@ -310,7 +318,7 @@ export default function Knowledge({ session, onExpired }) {
   }
 
   const kind = dialog?.remove && (dialog.remove.id === base.id ? '知识库' : dialog.remove.size === null ? '文件夹' : '文件');
-  return <section className="kb" aria-label="知识库管理" {...dropZone(current, 'area')}>
+  return <section className="kb" aria-label="知识库管理" {...(view === 'files' ? dropZone(current, 'area') : {})}>
     <div className="kb-heading">
       <h1>知识库</h1>
       <Button disabled={busy} onClick={() => show({ base: true })}><Icon name="plus" />新建知识库</Button>
@@ -324,6 +332,11 @@ export default function Knowledge({ session, onExpired }) {
         </select>
         <button className="kb-delete" disabled={busy} onClick={() => show({ remove: base })}><Icon name="trash" />删除知识库</button>
       </div>
+      <div className="kb-views" role="group" aria-label="知识库视图">
+        <button type="button" aria-pressed={view === 'files'} onClick={() => setView('files')} disabled={busy}>文件</button>
+        <button type="button" aria-pressed={view === 'retrieval'} onClick={() => setView('retrieval')} disabled={busy}>检索测试</button>
+      </div>
+      {view === 'retrieval' ? <Retrieval key={base.id} base={base} api={api} /> : <>
       <div className="kb-path" aria-label="当前路径">
         <span>上传到</span>
         {trail.map((entry, i) => <React.Fragment key={entry.id}>{i > 0 && <span>/</span>}
@@ -342,9 +355,13 @@ export default function Knowledge({ session, onExpired }) {
         <input hidden aria-label="文件夹" ref={folder} type="file" webkitdirectory="" multiple onChange={select} />
       </div>
       <div className="kb-info"><strong>文件树</strong><span role="status">{progress || (busy ? '正在处理…' : '单文件最大 1 GiB')}</span>
+        <button disabled={busy} onClick={() => run(async () => {
+          await Promise.all(Object.keys(branches).map(key => loadBranch(base, key === base.id ? null : key)));
+        })}>刷新文件状态</button>
         <button disabled={busy} onClick={() => { setBranches({ [base.id]: branches[base.id] }); setTrail([base]); }}>全部收起</button>
       </div>
       <div className="kb-list" onKeyDown={navigateTree}>{tree([base])}</div>
+      </>}
     </>}
     {dialog?.remove ? <FormDialog kicker="确认删除" title={'删除' + kind + '？'} onClose={close} error={error}
       description={'将永久删除「' + [...(dialog.parent || []), dialog.remove].map(item => item.name).join(' / ') + '」' + (kind === '文件' ? '' : '及其中所有文件和子目录') + '，同时清除相关索引任务。此操作无法撤销。'}>
@@ -355,7 +372,10 @@ export default function Knowledge({ session, onExpired }) {
       </div>
     </FormDialog> : dialog?.file ? <FormDialog kicker="文件详情" title={dialog.file.name} onClose={close}
       description={dialog.parent.map(item => item.name).join(' / ')}>
-      <div className="model-form kb-form"><p>{formatSize(dialog.file.size)} · 等待索引</p>
+      <div className="model-form kb-form"><p>{formatSize(dialog.file.size)} · {fileStates[dialog.file.status] || '等待索引'}
+        {dialog.file.vector_status === 'vector_ready' && ' · 向量已索引'}
+        {dialog.file.vector_status === 'vector_failed' && ' · 向量索引失败'}</p>
+        {fileErrors[dialog.file.error] && <p>{fileErrors[dialog.file.error]}</p>}
         <div className="form-actions">
           <Button variant="secondary" onClick={close}>返回</Button>
           <Button variant="danger" className="kb-confirm" onClick={() => show({ remove: dialog.file, parent: dialog.parent })}>删除文件</Button>

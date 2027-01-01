@@ -63,7 +63,7 @@ with SessionLocal() as db:
 call("PUT", url, b"abc")
 call("PUT", url, b"abc", 404)
 with SessionLocal() as db:
-    assert db.get(KnowledgeIndexTask, uid).status == "waiting_index"
+    assert db.get(KnowledgeIndexTask, uid).status in {"waiting_index", "indexing", "keyword_ready"}
     stored = db.get(KnowledgeEntry, uid).storage_id
     assert str(UUID(stored)) == stored
     assert (Path("knowledge-data") / stored).read_bytes() == b"abc"
